@@ -1,0 +1,1114 @@
+# Vue Doctor
+
+> Vue Doctor is a diagnostic tool and linter for Vue.js and Nuxt applications. It performs static analysis (oxlint), template checks (eslint-plugin-vue), dead code detection (Knip), and dependency audits (OSV.dev) to produce a 0–100 health score with actionable recommendations.
+
+## Quick Start
+- Scan changed files: `npx @remylagerweij/vue-doctor@latest . --scope changed --format json`
+- Full scan: `npx @remylagerweij/vue-doctor@latest .`
+- Get health score: `npx @remylagerweij/vue-doctor@latest . --score`
+- List rules: `npx @remylagerweij/vue-doctor@latest rules`
+- Explain a rule: `npx @remylagerweij/vue-doctor@latest explain <ruleId>`
+- Automatic codemods: `npx @remylagerweij/vue-doctor@latest . --fix`
+- Stdio MCP server: `npx @remylagerweij/vue-doctor@latest mcp`
+
+## Documentation
+- Full Documentation: https://remylagerweij.github.io/vue-doctor/
+- Rules Catalog: https://remylagerweij.github.io/vue-doctor/rules/
+- CLI Reference: https://remylagerweij.github.io/vue-doctor/reference/cli
+- Config Reference: https://remylagerweij.github.io/vue-doctor/reference/config
+- Full Text for LLMs: https://remylagerweij.github.io/vue-doctor/llms-full.txt
+
+
+---
+
+# All Rules (121 registered, 104 on by default)
+
+## vue-doctor/accessibility/click-events-have-key-events
+- Category: Accessibility
+- Default Severity: off
+- Confidence: medium
+- Fixable: No
+- Help: Use a `<button>` (or a link) for clickable elements; a `<div @click>` cannot be reached or used with the keyboard
+- Agent Guidance: Replace the clickable `<div>`/`<span>`/`<li>`/`<img>` with a native `<button type="button">` (for actions) or an `<a href>` / `<RouterLink>` (for navigation), and reset its styles with CSS if needed — native controls are focusable and react to Enter and Space by themselves. If the element must stay, add `role="button"`, `tabindex="0"` and a `@keydown.enter` / `@keydown.space` handler that calls the same function. Not reported: elements with a `role` or a key handler, `@click.self` and backdrop/overlay elements (dismissed with Escape), handlers that only stop the event, elements inside a link, button or label, elements that wrap a control, a `<slot>` or `v-html` content (the click is delegated), list items highlighted by a keyboard cursor (`:class="{ active: i === selectedIndex }"`), components, and elements with `v-bind="obj"` / `v-on="obj"`. The single root element of a component is not reported: attributes and listeners the parent passes fall through to it. With several root elements Vue passes them to none, so those are checked.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/accessibility/click-events-have-key-events
+
+## vue-doctor/accessibility/no-aria-hidden-on-focusable
+- Category: Accessibility
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Do not put `aria-hidden="true"` on an element that can receive keyboard focus
+- Agent Guidance: An element with `aria-hidden="true"` is removed from the accessibility tree, but keyboard users can still tab to it — screen readers then announce nothing. Either remove `aria-hidden` (when the control is meant to be used), or also take it out of the focus order with `tabindex="-1"` (or `disabled`, or `inert` on a hidden container) when it is a decorative or duplicated control. Only native focusable elements (links with `href`, buttons, form controls, `summary`, elements with `tabindex` 0 or higher) with a literal `aria-hidden="true"` are reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/accessibility/no-aria-hidden-on-focusable
+
+## vue-doctor/accessibility/no-invalid-aria-attribute
+- Category: Accessibility
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Use only `aria-*` attributes defined by WAI-ARIA; fix the spelling (`aria-labelledby`, not `aria-labeledby`)
+- Agent Guidance: Rename the attribute to the WAI-ARIA state or property that was meant — the finding suggests the closest one (common slips: `aria-labeledby` → `aria-labelledby`, `aria-describeby` → `aria-describedby`, `aria-role` → `role`). Browsers ignore unknown `aria-*` attributes, so the element currently has no label, description or state. If the attribute is not ARIA at all, use a `data-*` attribute instead. Native HTML and SVG elements are checked, static and bound (`:aria-x`).
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/accessibility/no-invalid-aria-attribute
+
+## vue-doctor/accessibility/no-invalid-role
+- Category: Accessibility
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Use a concrete WAI-ARIA role (`button`, `dialog`, `navigation`…); unknown and abstract roles are ignored
+- Agent Guidance: Replace the value of `role` with a concrete WAI-ARIA role that describes the element (for example `button`, `link`, `dialog`, `tab`, `navigation`), or remove `role` when the native element already has the right semantics (prefer `<button>` over `<div role="button">`). Abstract roles such as `widget`, `section`, `input` or `landmark` are not allowed in content, and misspelled roles fall back to no role at all. Every token of a space-separated fallback list must be valid. Only literal values on native HTML and SVG elements are checked; bound `:role` values are not.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/accessibility/no-invalid-role
+
+## vue-doctor/accessibility/no-positive-tabindex
+- Category: Accessibility
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Use `tabindex="0"` (or none) instead of a positive `tabindex`, and order focus through the DOM order
+- Agent Guidance: Replace the positive `tabindex` with `tabindex="0"` (focusable in document order), or remove it from elements that are focusable already (links, buttons, form controls). If the focus order is wrong, reorder the elements in the template and position them with CSS instead. A positive value moves the element ahead of everything else on the page. Only literal values (`tabindex="2"`, `:tabindex="2"`) on native elements are reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/accessibility/no-positive-tabindex
+
+## vue-doctor/accessibility/require-button-name
+- Category: Accessibility
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Give the button text, or an `aria-label` when it only shows an icon
+- Agent Guidance: Screen readers announce a button by its text. For an icon-only button add an `aria-label` that says what it does (`aria-label="Close dialog"`, `:aria-label="t('menu.open')"`) or visually hidden text (`<span class="sr-only">Close</span>`), and mark the icon `aria-hidden="true"`. A `title` alone also gives a name. Reported only for native `<button>` elements whose content has no text: text, `{{ }}`, components, slots, `v-html`/`v-text`, an `<img>` with `alt` and an `<svg>` with a `<title>` all count as a name. The single root element of a component is not reported: attributes and listeners the parent passes fall through to it. With several root elements Vue passes them to none, so those are checked.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/accessibility/require-button-name
+
+## vue-doctor/accessibility/require-form-control-label
+- Category: Accessibility
+- Default Severity: off
+- Confidence: medium
+- Fixable: No
+- Help: Associate a `<label>` with the form control, or give it an `aria-label`
+- Agent Guidance: Give the control a visible label: wrap it (`<label>Email <input v-model="email"></label>`) or point a label at its id (`<label for="email">Email</label><input id="email">`). Text next to the control is not a label, and neither is a `<label for>` whose id does not exist. When there is no room for visible text, add `aria-label` (or `aria-labelledby` pointing at existing text). Without a label, screen readers announce only "edit text" or "combo box". Not reported: controls with an `id` (a `<label for>` may point at it, also from another component), a `placeholder` or `title`, controls inside a `<label>` or a field component (`<el-form-item>`, `<UFormField>`, any component with a `label`), controls at the root of their component or in a component that shows no text of its own (the caller labels it), hidden controls (`hidden`, `v-show="false"`, `display: none`), file inputs with a `ref` (opened by an upload button), a bound `:type`, and `v-bind="obj"`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/accessibility/require-form-control-label
+
+## vue-doctor/accessibility/require-iframe-title
+- Category: Accessibility
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Give the `<iframe>` a `title` that describes its content
+- Agent Guidance: Add a short, unique `title` to the `<iframe>` that says what it contains (`title="Store location map"`, `:title="video.title"`). Screen reader users find and enter frames by this title. An `aria-label` or `aria-labelledby` also works. For an iframe without user-facing content (a tracking or messaging frame), hide it with `aria-hidden="true"` and `tabindex="-1"` instead. The single root element of a component is not reported: attributes and listeners the parent passes fall through to it. With several root elements Vue passes them to none, so those are checked.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/accessibility/require-iframe-title
+
+## vue-doctor/accessibility/require-img-alt
+- Category: Accessibility
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Give the image an `alt` text, or `alt=""` when it is purely decorative
+- Agent Guidance: Add an `alt` attribute that says what the image shows or does (`alt="Company logo"`, or `:alt="product.name"`). For a purely decorative image use an empty `alt=""` so screen readers skip it. For `<input type="image">` the `alt` names the button; for `<area href>` it names the link. Do not start with words like "image of". Only native `<img>`, `<area href>` and `<input type="image">` elements without `v-bind="obj"` are reported; a bound `:alt`, an `aria-label`, `aria-labelledby`, `title`, `role="presentation"` or `aria-hidden="true"` counts as handled. The single root element of a component is not reported: attributes and listeners the parent passes fall through to it. With several root elements Vue passes them to none, so those are checked.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/accessibility/require-img-alt
+
+## vue-doctor/accessibility/require-link-name
+- Category: Accessibility
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Give the link text, or an `aria-label` when it only shows an icon or image
+- Agent Guidance: Screen readers announce a link by its text. For an icon-only or image-only link add an `aria-label` that says where it goes (`aria-label="Open settings"`), give the image a meaningful `alt`, or add visually hidden text (`<span class="sr-only">Settings</span>`). Mark the icon itself `aria-hidden="true"`. Reported for `<a href>`, `<RouterLink>` and `<NuxtLink>` (without `custom`) whose content has no text: text, `{{ }}`, components, slots, `v-html`/`v-text`, an `<img>` with `alt` and an `<svg>` with a `<title>` all count as a name. The single root element of a component is not reported: attributes and listeners the parent passes fall through to it. With several root elements Vue passes them to none, so those are checked.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/accessibility/require-link-name
+
+## vue-doctor/accessibility/role-has-required-aria-props
+- Category: Accessibility
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Add the state the role requires: `aria-checked` for checkbox/radio/switch, `aria-valuenow` for slider, `aria-expanded` for combobox
+- Agent Guidance: A custom widget must expose its state, or assistive technology cannot tell whether it is checked, expanded or at what value. Bind the required attribute to the component state: `role="checkbox" :aria-checked="checked"`, `role="switch" :aria-checked="enabled"`, `role="slider" :aria-valuenow="value"` (with `aria-valuemin` / `aria-valuemax`), `role="combobox" :aria-expanded="open"`. Better still, use the native control (`<input type="checkbox">`, `<input type="range">`), which has the state built in. Only literal roles on native elements without `v-bind="obj"` are checked. The single root element of a component is not reported: attributes and listeners the parent passes fall through to it. With several root elements Vue passes them to none, so those are checked.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/accessibility/role-has-required-aria-props
+
+## vue-doctor/architecture/no-giant-component
+- Category: Architecture
+- Default Severity: warning
+- Confidence: low
+- Fixable: No
+- Help: Extract logical sections into focused components or composables
+- Agent Guidance: Split the component by responsibility. Extract self-contained template sections into child components and stateful logic into composables; keep behaviour and props/emits of the public component unchanged.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/architecture/no-giant-component
+
+## vue-doctor/architecture/no-nested-component-definition
+- Category: Architecture
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Move to a separate .vue file or to a composable
+- Agent Guidance: A component defined inside another component is recreated on every render and loses state. Move it to its own `.vue` file or to module scope and import it.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/architecture/no-nested-component-definition
+
+## vue-doctor/bundle-size/no-barrel-import
+- Category: Bundle Size
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Import from the direct path: `import { Button } from './components/Button'` instead of `./components`
+- Agent Guidance: Import from the module that defines the symbol, for example `./components/Button`, instead of the folder `index` barrel, so unused exports can be tree-shaken.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/bundle-size/no-barrel-import
+
+## vue-doctor/bundle-size/no-full-lodash-import
+- Category: Bundle Size
+- Default Severity: warning
+- Confidence: high
+- Fixable: Yes (--fix)
+- Help: Import the specific function: `import debounce from 'lodash/debounce'` — saves ~70kb
+- Agent Guidance: Import the single function (`import debounce from 'lodash/debounce'`) or switch to `lodash-es`/native code instead of importing the full library.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/bundle-size/no-full-lodash-import
+
+## vue-doctor/bundle-size/no-moment
+- Category: Bundle Size
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Replace with `import { format } from 'date-fns'` (tree-shakeable) or `import dayjs from 'dayjs'` (2kb)
+- Agent Guidance: Replace Moment.js with `date-fns` or `dayjs` (or `Intl`/`Temporal` where possible) and update the call sites accordingly.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/bundle-size/no-moment
+
+## vue-doctor/bundle-size/no-undeferred-third-party
+- Category: Bundle Size
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `useHead` with `defer: true` or add the `defer` attribute to third-party scripts
+- Agent Guidance: Add `defer: true` (or `async: true`) to every script entry with a `src` passed to `useHead({ script: [...] })` so third-party scripts do not block rendering.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/bundle-size/no-undeferred-third-party
+
+## vue-doctor/bundle-size/prefer-dynamic-import
+- Category: Bundle Size
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `defineAsyncComponent(() => import('./HeavyComponent.vue'))` for heavy components
+- Agent Guidance: Load heavy libraries or components lazily: `defineAsyncComponent(() => import('./Heavy.vue'))` for components, `await import('lib')` where the code is first needed.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/bundle-size/prefer-dynamic-import
+
+## vue-doctor/correctness/no-array-index-as-key
+- Category: Correctness
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use a stable unique identifier: `:key="item.id"` — index keys break on reorder/filter
+- Agent Guidance: Use a stable unique id from the data, such as `:key="item.id"`, instead of the loop index; index keys break state on reorder, insert and filter.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/no-array-index-as-key
+
+## vue-doctor/correctness/no-async-setup-without-suspense
+- Category: Correctness
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Wrap the async component in `<Suspense>` with a fallback, or move the awaited work into `onMounted()` or a composable
+- Agent Guidance: A top-level `await` in `<script setup>` (or an `async setup()`) makes the component async. Ensure a parent renders it inside `<Suspense>` with a fallback, or move the awaited work into `onMounted` or a composable. Not reported in Nuxt projects: Nuxt renders the whole app inside `<Suspense>`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/no-async-setup-without-suspense
+
+## vue-doctor/correctness/no-direct-dom-manipulation
+- Category: Correctness
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use template refs: `const el = ref<HTMLElement>()` with `ref="el"` instead of `document.querySelector()`
+- Agent Guidance: Use a template ref (`const el = ref<HTMLElement | null>(null)` with `ref="el"`) and access `el.value` after mount instead of `document.querySelector`. Lookups that only read (`if (document.querySelector("[role=dialog]"))`, `document.querySelector("h1")?.textContent`) are not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/no-direct-dom-manipulation
+
+## vue-doctor/correctness/no-instance-api-after-await
+- Category: Correctness
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Call lifecycle hooks, `provide`/`inject` and instance composables before the first `await`, then use their results after it
+- Agent Guidance: Vue only knows which component is running while setup executes synchronously. After an `await` inside an async function (a composable, an `async setup()`, an event handler, a hook callback) the instance is gone: `onMounted`/`onUnmounted` and other hooks never register, `provide` does nothing, `inject`, `useRoute()`, `useRouter()` and `useI18n()` return undefined or throw. Move the call above the first `await` and keep its result in a variable (`const router = useRouter()` at the top of setup, then `router.push()` after the await), or register the hook synchronously and let it read state the async code fills in. Top-level `await` in `<script setup>` is not reported (the compiler restores the instance there), nor are Nuxt plugins, route middleware, `defineNuxtComponent` setup and `definePageMeta` callbacks (Nuxt restores its context).
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/no-instance-api-after-await
+
+## vue-doctor/correctness/no-instance-api-in-async-callback
+- Category: Correctness
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Register hooks and call `provide`/`inject` synchronously in setup; inside the callback, only use what setup already obtained
+- Agent Guidance: Callbacks passed to `setTimeout`, `setInterval`, `requestAnimationFrame`, `nextTick`, `.then()/.catch()/.finally()`, `addEventListener` or a (non-immediate) `watch` run after setup has returned, when no component is active. Lifecycle hooks registered there never fire, `provide` does nothing and `inject`, `useRoute()`, `useRouter()` and `useI18n()` return undefined. Call the API synchronously in setup and keep the result (`const route = useRoute()`; `onUnmounted(() => clearTimeout(timer))`), then use that value inside the callback. Hooks called inside another hook's callback (`onMounted(() => onUnmounted(...))`) are fine and not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/no-instance-api-in-async-callback
+
+## vue-doctor/correctness/no-prevent-default
+- Category: Correctness
+- Default Severity: warning
+- Confidence: medium
+- Fixable: Yes (--fix)
+- Help: Use Vue's `.prevent` modifier: `@submit.prevent` instead of calling `event.preventDefault()`
+- Agent Guidance: Use Vue's event modifier in the template, such as `@submit.prevent`, instead of calling `event.preventDefault()` in the handler. Only handlers in `.vue` files that always call `preventDefault()` on their own event argument are flagged; calls after a guard `return`, other conditional calls and handlers registered with addEventListener/useEventListener are left alone, because `.prevent` would cancel events the handler deliberately lets through (Tab, unrelated keys).
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/no-prevent-default
+
+## vue-doctor/correctness/no-this-in-setup
+- Category: Correctness
+- Default Severity: error
+- Confidence: high
+- Fixable: No
+- Help: Use refs, props and composables instead of `this` in `<script setup>`
+- Agent Guidance: `this` does not exist in `<script setup>` or inside `setup()`. Use the refs, props and composables returned/declared in the setup scope instead.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/no-this-in-setup
+
+## vue-doctor/correctness/prefer-defineProps-destructure
+- Category: Correctness
+- Default Severity: warning
+- Confidence: low
+- Fixable: No
+- Help: Destructure props with native defaults: `const { title, size = "md" } = defineProps<Props>()` (Vue 3.5+)
+- Agent Guidance: Only reported on Vue 3.5+ projects with reactive props destructure enabled, and only when the props object is used solely as `props.x`. Replace `const props = defineProps<Props>()` (or `withDefaults(defineProps<Props>(), { ... })`) with `const { a, b = 1 } = defineProps<Props>()` and rename `props.a` to `a`. Watch a destructured prop through a getter (`watch(() => a, ...)`) and pass it to composables as `toRef(() => a)` or `() => a`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/prefer-defineProps-destructure
+
+## vue-doctor/correctness/require-defineprops-types
+- Category: Correctness
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Declare props with a type argument: `defineProps<{ title: string }>()`
+- Agent Guidance: Declare props with a type argument, for example `defineProps<{ title: string; count?: number }>()`, instead of an untyped call or a string array.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/require-defineprops-types
+
+## vue-doctor/correctness/require-emits-declaration
+- Category: Correctness
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Declare events with `const emit = defineEmits<{ change: [value: string] }>()` and call `emit('change', value)` instead of `$emit`
+- Agent Guidance: Declare events with `const emit = defineEmits<{ change: [value: string] }>()` and call `emit('change', value)` instead of `$emit`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/require-emits-declaration
+
+## vue-doctor/ecosystem/pinia-no-destructure
+- Category: Ecosystem
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Directly destructuring a Pinia store breaks reactivity. Use `storeToRefs` instead.
+- Agent Guidance: Do not destructure a Pinia store directly. Use `const { count } = storeToRefs(store)` for state and getters, and call actions on the store object.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/ecosystem/pinia-no-destructure
+
+## vue-doctor/ecosystem/pinia-no-watch-store
+- Category: Ecosystem
+- Default Severity: warning
+- Confidence: low
+- Fixable: No
+- Help: Use `<store>.$subscribe()` or watch specific primitive getters instead of deep watching the entire store.
+- Agent Guidance: Do not watch an entire store object. Watch a specific field with `watch(() => store.field, ...)`, or react to changes with `store.$subscribe()`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/ecosystem/pinia-no-watch-store
+
+## vue-doctor/ecosystem/router-no-async-guard-without-next
+- Category: Ecosystem
+- Default Severity: warning
+- Confidence: low
+- Fixable: No
+- Help: An async beforeEach/beforeResolve guard that declares `next` must call it, otherwise navigation never resolves. Prefer returning a value and dropping `next`.
+- Agent Guidance: In an async `beforeEach`/`beforeResolve` guard, either remove the `next` parameter and return `true`, `false` or a route location, or make sure `next()` is called exactly once on every code path.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/ecosystem/router-no-async-guard-without-next
+
+## vue-doctor/ecosystem/router-no-string-push
+- Category: Ecosystem
+- Default Severity: warning
+- Confidence: low
+- Fixable: No
+- Help: Pass a route object (e.g. `{ name: 'user', params: { id } }`) instead of a path built with string interpolation to router.push/replace.
+- Agent Guidance: Replace a path assembled with a template literal or `+` in `router.push`/`replace` by a route location object, such as `{ name: 'user', params: { id } }`, so params are encoded. Static paths like `'/login'` are fine.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/ecosystem/router-no-string-push
+
+## vue-doctor/nuxt/no-secret-in-public-runtime-config
+- Category: Nuxt
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Keep secrets in the top level of `runtimeConfig` (server only); `runtimeConfig.public` and `app.config` are sent to every browser
+- Agent Guidance: Move the value out of `runtimeConfig.public` (or `app.config`) to the top level of `runtimeConfig`, which is only available on the server, and read it there with `useRuntimeConfig(event)`. Never expose it to client code. If a real secret was ever configured here, rotate it, because it has already been shipped to browsers. Names that are public by design (publishable or anon keys) are not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/nuxt/no-secret-in-public-runtime-config
+
+## vue-doctor/nuxt/nuxt-async-client-component
+- Category: Nuxt
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Avoid async setup in client components. Use `useFetch()` or `useAsyncData()` instead
+- Agent Guidance: Avoid `await` in the setup of a client-only component. Fetch with `useAsyncData()`/`useFetch()` or load in `onMounted` with a loading state.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/nuxt/nuxt-async-client-component
+
+## vue-doctor/nuxt/nuxt-no-a-element
+- Category: Nuxt
+- Default Severity: warning
+- Confidence: high
+- Fixable: Yes (--fix)
+- Help: Use `<NuxtLink>` — enables client-side navigation and prefetching
+- Agent Guidance: Replace internal `<a href>` links with `<NuxtLink to="...">`; keep plain `<a>` only for external URLs.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/nuxt/nuxt-no-a-element
+
+## vue-doctor/nuxt/nuxt-no-client-fetch-for-server-data
+- Category: Nuxt
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `useFetch()` or `useAsyncData()` in Nuxt — data is fetched on the server and avoids client round-trip
+- Agent Guidance: Fetch page data with `useFetch()` or `useAsyncData()` so it is loaded during SSR and not duplicated on the client; do not call `fetch`/`axios` in `onMounted` for initial data.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/nuxt/nuxt-no-client-fetch-for-server-data
+
+## vue-doctor/nuxt/nuxt-no-head-import
+- Category: Nuxt
+- Default Severity: warning
+- Confidence: high
+- Fixable: Yes (--fix)
+- Help: Use `useHead()` composable or `definePageMeta()` instead of importing head utilities
+- Agent Guidance: Remove the import from `@vueuse/head` or `@unhead/vue`; Nuxt auto-imports `useHead()` and `useSeoMeta()`, so call them without an import.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/nuxt/nuxt-no-head-import
+
+## vue-doctor/nuxt/nuxt-no-img-element
+- Category: Nuxt
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Use `<NuxtImg>` from `@nuxt/image` — provides automatic optimization, lazy loading, and responsive images
+- Agent Guidance: Replace `<img>` with `<NuxtImg>` (or `<NuxtPicture>`) from `@nuxt/image`; keep the same `src`, `alt`, width and height.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/nuxt/nuxt-no-img-element
+
+## vue-doctor/nuxt/nuxt-no-process-env-in-client
+- Category: Nuxt
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `useRuntimeConfig()`; expose client values through `runtimeConfig.public` in nuxt.config
+- Agent Guidance: Only files that end up in the client bundle are checked (components, pages, layouts, composables, non-`.server` plugins, app middleware, stores, utils, `app.vue`); `server/`, `scripts/`, `shared/` and config files run in Node and may read `process.env`. Read configuration with `useRuntimeConfig()`. Declare values in `runtimeConfig` (server-only) or `runtimeConfig.public` (client) in `nuxt.config`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/nuxt/nuxt-no-process-env-in-client
+
+## vue-doctor/nuxt/nuxt-no-window-in-ssr
+- Category: Nuxt
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Guard browser globals with `if (import.meta.client)` or access them inside `onMounted()`
+- Agent Guidance: Browser globals do not exist during SSR. Guard access with `if (import.meta.client)` or move it into `onMounted()`. Code that only runs from client-only places is already fine: lifecycle hooks other than setup, template event handlers, DOM event listeners, `watch` callbacks without `immediate`, post-flush effects, `onScopeDispose`, `*.client.*` files and pages with `ssr: false` in `routeRules`. A function that is exported or returned from a composable cannot be traced to its callers; guard it inside.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/nuxt/nuxt-no-window-in-ssr
+
+## vue-doctor/nuxt/nuxt-require-seo-meta
+- Category: Nuxt
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `useSeoMeta({ title, description })` instead of passing `meta` tags to `useHead()`
+- Agent Guidance: Replace `useHead({ meta: [...] })` with `useSeoMeta({ title, description, ogTitle, ... })` for type-safe SEO tags. Calls that also set `link`, `script` or attributes, and meta arrays built at runtime, are not reported: `useSeoMeta` cannot express them.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/nuxt/nuxt-require-seo-meta
+
+## vue-doctor/nuxt/security-headers
+- Category: Nuxt
+- Default Severity: warning
+- Confidence: low
+- Fixable: No
+- Help: Configure security headers and avoid insecure defaults in `nuxt.config.ts` (e.g. disable devtools in production, protect client sourcemaps)
+- Agent Guidance: In `nuxt.config.ts`, ensure devtools are disabled in production (`devtools: { enabled: false }` or omitted), client sourcemaps are restricted or omitted (`sourcemap: { client: false }`), and consider adding a security headers module like `nuxt-security` to configure Content-Security-Policy (CSP), HSTS, and X-Content-Type-Options headers.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/nuxt/security-headers
+
+## vue-doctor/performance/async-parallel
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `const [a, b] = await Promise.all([fetchA(), fetchB()])` to run independent operations concurrently
+- Agent Guidance: Independent awaits run one after another. Start them together with `const [a, b] = await Promise.all([fetchA(), fetchB()])`; keep sequential awaits only where a later call needs an earlier result, where an auth, rate-limit or validation guard must finish first, or where writes must land in order.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/async-parallel
+
+## vue-doctor/performance/client-passive-event-listeners
+- Category: Performance
+- Default Severity: warning
+- Confidence: high
+- Fixable: Yes (--fix)
+- Help: Add `{ passive: true }` as the third argument: `addEventListener('touchmove', handler, { passive: true })`
+- Agent Guidance: Pass `{ passive: true }` as the third argument of `addEventListener` for `touchstart`, `touchmove` and `wheel`, so the browser can scroll without waiting for the handler. If the handler must call `preventDefault()`, pass `{ passive: false }` explicitly instead. `scroll` and `touchend` cannot block scrolling and are not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/client-passive-event-listeners
+
+## vue-doctor/performance/js-batch-dom-css
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Read layout (`offsetHeight`, `getBoundingClientRect()`) before writing styles, not between style writes
+- Agent Guidance: Reported when a layout read sits between style writes in the same block, or a loop body both writes styles and reads layout: each read forces a synchronous reflow (layout thrashing). Do all reads first and all writes after, or move the writes into `requestAnimationFrame`. Consecutive style writes alone are fine: the browser batches them until the next read. A bare `el.offsetHeight;` used to restart a transition is deliberate and not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/js-batch-dom-css
+
+## vue-doctor/performance/js-cache-storage
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Cache `localStorage.getItem()` result in a variable to avoid redundant reads
+- Agent Guidance: Read `localStorage`/`sessionStorage` once into a local variable and reuse it; storage access is synchronous and slow.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/js-cache-storage
+
+## vue-doctor/performance/js-combine-iterations
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Fuse long `.filter().map().filter()` chains, or chains that run inside a loop, into one `.reduce()` or `for...of` pass
+- Agent Guidance: Only chains of three or more iteration methods, or chains evaluated on every iteration of a loop or array callback, are reported. Fuse them into one pass with `for...of` or `.reduce()`, preserving the order of side effects. A single `.map().filter()` over a small array costs microseconds and is better left readable.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/js-combine-iterations
+
+## vue-doctor/performance/js-early-exit
+- Category: Performance
+- Default Severity: warning
+- Confidence: low
+- Fixable: No
+- Help: Use early returns to flatten deeply nested conditions for better readability
+- Agent Guidance: Flatten deeply nested conditionals with guard clauses: return early for the failing cases and keep the main path unindented. Do not change behaviour.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/js-early-exit
+
+## vue-doctor/performance/js-hoist-regexp
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: Yes (--fix)
+- Help: Hoist a `new RegExp()` whose pattern does not change out of the loop so it is compiled once
+- Agent Guidance: Only reported when every argument is a literal or a value that does not change inside the loop. Move the `new RegExp(...)` above the loop, or to a module-level constant when its arguments are all literals. A pattern built from the loop variable cannot be hoisted and is not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/js-hoist-regexp
+
+## vue-doctor/performance/js-index-maps
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Build a `Map` indexed by the search key before the loop for O(1) lookups
+- Agent Guidance: Reported when a loop searches the same array on every iteration with a key-equality predicate (`find(x => x.id === id)`). Build a `Map` keyed by that field once before the loop and use `map.get(key)` instead. Searches whose array changes per iteration, or whose predicate is not a key comparison, are left alone.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/js-index-maps
+
+## vue-doctor/performance/js-min-max-loop
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `Math.min(...array)` or `Math.max(...array)` — O(n) instead of O(n log n) with sort
+- Agent Guidance: Do not sort a whole array just to read the smallest or largest item. Use `Math.min(...values)`/`Math.max(...values)` or a single reduce pass. Only numeric sorts are reported: `sort()` without a comparator compares as text (`[10, 9].sort()[0]` is 10), and a comparator on a property returns an object, so `Math.min` cannot replace either. On an empty array `Math.min()` gives `Infinity` instead of `undefined`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/js-min-max-loop
+
+## vue-doctor/performance/js-set-map-lookups
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Look values up in a `Set` (O(1) instead of O(n)): build it before the loop, or fill it next to an array the loop builds
+- Agent Guidance: Convert the array used for `includes`/`indexOf` lookups inside the loop into a `Set` created once before the loop. For a list the loop itself fills (`if (!seen.includes(x)) seen.push(x)`), collect into a `Set` instead, or keep one next to the list. An array created inside the loop is not reported: there is nothing to convert before it. Small constant lists (an array literal of up to 16 elements that is never grown) are not reported: a linear scan over them is as fast as hashing.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/js-set-map-lookups
+
+## vue-doctor/performance/js-tosorted-immutable
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: Yes (--fix --unsafe)
+- Help: Use `array.toSorted()` instead of `[...array].sort()`: same cost, clearer intent. Requires an ES2023 build target
+- Agent Guidance: This is a readability rewrite, not a speed-up: `toSorted` copies the array just like the spread does. Replace `[...array].sort(compare)` with `array.toSorted(compare)` only when the receiver is a real array (Sets, Maps and iterators have no `toSorted`) and the build target supports ES2023 (Chrome 110, Firefox 115, Safari 16); Vite does not polyfill it. Leave the spread when either is not the case.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/js-tosorted-immutable
+
+## vue-doctor/performance/no-deep-watch
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Watch the specific properties you need (`() => state.user.name`), limit the traversal with `deep: 1` (Vue 3.5+), or drop `deep` when the source is replaced rather than mutated
+- Agent Guidance: `{ deep: true }` traverses the whole source on every trigger, which matters for large arrays or nested objects. Watch the specific properties you need, use a numeric depth such as `deep: 1` (Vue 3.5+), or drop `deep` entirely when the parent replaces the array or object instead of mutating it. Deep watches on primitive sources or on getters that return a literal of plain reads are not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/no-deep-watch
+
+## vue-doctor/performance/no-global-css-variable-animation
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Set the variable on the nearest element instead of a parent, or use `@property` with `inherits: false`
+- Agent Guidance: Do not animate a CSS variable on `:root`/`body`; every dependent element restyles each frame. Set the variable on the nearest element that uses it, or register it with `@property` and `inherits: false`. Only the document root and body are reported; a variable set on the element that uses it is the recommended form.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/no-global-css-variable-animation
+
+## vue-doctor/performance/no-large-animated-blur
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Keep blur radius under 10px, or apply blur to a smaller element
+- Agent Guidance: Reduce the animated blur radius to 10px or less, or apply the blur to a smaller element. Large animated blurs are expensive on the GPU.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/no-large-animated-blur
+
+## vue-doctor/performance/no-layout-property-animation
+- Category: Performance
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Use `transform: translateX()` or `scale()` instead — they run on the compositor and skip layout/paint
+- Agent Guidance: Animate compositor-friendly properties only. Replace animated width/height/top/left/margin with `transform: translate()/scale()` and `opacity`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/no-layout-property-animation
+
+## vue-doctor/performance/no-permanent-will-change
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: Yes (--fix)
+- Help: Add will-change on animation start and remove on end. Permanent promotion wastes GPU memory
+- Agent Guidance: Remove the static `will-change`. Apply it just before the animation starts (for example on hover or via a class added in JS) and remove it when the animation ends.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/no-permanent-will-change
+
+## vue-doctor/performance/no-scale-from-zero
+- Category: Performance
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `initial={{ scale: 0.95, opacity: 0 }}` — elements should deflate like a balloon, not vanish into a point
+- Agent Guidance: Start scale animations from a value close to 1 such as 0.95 combined with opacity, instead of 0, so the element does not collapse to a point.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/no-scale-from-zero
+
+## vue-doctor/performance/no-transition-all
+- Category: Performance
+- Default Severity: warning
+- Confidence: high
+- Fixable: Yes (--fix --unsafe)
+- Help: List specific properties: `transition: "opacity 200ms, transform 200ms"` — or in Tailwind use `transition-colors`, `transition-opacity`, or `transition-transform`
+- Agent Guidance: Replace `transition: all` with an explicit property list, for example `transition: opacity 200ms, transform 200ms`, naming only the properties that actually change.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/no-transition-all
+
+## vue-doctor/reactivity/no-cascading-mutations
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Derive the second value with `computed()` instead of chaining watchers, or update both values in one place
+- Agent Guidance: One watcher writes state that a second watcher watches, and the second one derives more state from it, so every change cascades through two flush cycles. Replace the derived ref of the second watcher with `computed(() => ...)` over the same source, or move both updates into the function that starts the change. Several assignments in one watcher (a form reset) are not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-cascading-mutations
+
+## vue-doctor/reactivity/no-fetch-in-watch
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `useFetch()` (Nuxt) or `useQuery()` from @tanstack/vue-query instead of watch + fetch
+- Agent Guidance: Do not fetch inside a watcher. Move the request into `useFetch`/`useAsyncData` (Nuxt) or a query composable such as `useQuery` whose key is the reactive source, so the framework handles caching, cancellation and SSR.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-fetch-in-watch
+
+## vue-doctor/reactivity/no-missing-await-nextTick
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: medium
+- Fixable: Yes (--fix)
+- Help: Add `await` before `nextTick()` or use `nextTick().then()` to ensure DOM updates are applied
+- Agent Guidance: `nextTick()` returns a promise. Add `await` in an async function, or chain `.then()`, before code that reads the updated DOM.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-missing-await-nextTick
+
+## vue-doctor/reactivity/no-mutation-in-computed
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Keep computed getters pure — move mutations into a method, a `watch` callback or an event handler
+- Agent Guidance: A computed getter must be pure. Move assignments to `.value` and array mutations such as push/sort into a method, event handler or `watch`; if sorting, copy first with `[...list].sort()` or `toSorted()`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-mutation-in-computed
+
+## vue-doctor/reactivity/no-primitive-watch-source
+- Category: Reactivity
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Watch a getter instead of the value: `watch(() => props.count, ...)`, `watch(() => state.count, ...)`, or pass the ref itself: `watch(count, ...)`
+- Agent Guidance: `watch(state.count, cb)`, `watch(props.count, cb)` and `watch(count.value, cb)` evaluate the expression once and pass its current value; when that value is a string, number, boolean, null or undefined Vue cannot track it, logs "Invalid watch source" and the callback never runs. Pass a getter (`watch(() => props.count, cb)`), the ref itself (`watch(count, cb)`), or an array of those. Only sources that are certainly primitive are reported: a `reactive({ count: 0 })` property, a prop declared as `string`/`number`/`boolean` (type-based or runtime `defineProps`, or `props: { count: Number }`), or a ref created with a primitive in the same function.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-primitive-watch-source
+
+## vue-doctor/reactivity/no-reactive-destructure
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `toRefs(state)` before destructuring to keep reactivity, or access properties directly: `state.count`
+- Agent Guidance: Destructuring a `reactive()` object copies plain values and drops reactivity. Wrap it with `toRefs(state)` before destructuring, or read `state.prop` directly.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-reactive-destructure
+
+## vue-doctor/reactivity/no-reactive-replace
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `Object.assign(state, newState)` instead of replacing the reactive object reference
+- Agent Guidance: Reassigning a `reactive()` variable breaks every existing reference to it. Mutate it in place with `Object.assign(state, next)`, or switch to a `ref` and assign `.value`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-reactive-replace
+
+## vue-doctor/reactivity/no-reactive-spread-return
+- Category: Reactivity
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Return `...toRefs(state)` (or the reactive object itself) instead of spreading the reactive object
+- Agent Guidance: `return { ...state }` from `setup()`, a composable (`useX`) or a Pinia setup store copies the current values of a `reactive()` object into a plain object: the template or caller sees a snapshot that never updates, and a Pinia store treats the copies as non-state. Return `{ ...toRefs(state), other }` so every property stays a ref linked to the reactive object, or return `state` itself and let callers read `state.prop`. Spreading a reactive object anywhere else (building a request payload, cloning) is an intentional snapshot and is not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-reactive-spread-return
+
+## vue-doctor/reactivity/no-ref-from-prop
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Remove the ref and derive inline: `const value = computed(() => transform(props.propName))`
+- Agent Guidance: Do not copy a prop into a `ref()` that is never updated again; the copy goes stale when the prop changes. Use `computed(() => props.x)` for derived values, or emit an event to the parent when the value must be edited. Copies that are written later (an editable draft, a ref re-synced by `watch(() => props.x, ...)`) and `initial*`/`default*` seed props are not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-ref-from-prop
+
+## vue-doctor/reactivity/no-setup-props-destructure
+- Category: Reactivity
+- Default Severity: off
+- Confidence: medium
+- Fixable: No
+- Help: Keep `props` whole in `setup(props)` and read `props.x` where it is used, or use `toRefs(props)` / `toRef(props, 'x')`
+- Agent Guidance: In a `setup(props)` function (Options-style component, `defineComponent({ setup })`) `props` is a reactive object. Destructuring it, in the parameter list (`setup({ title })`) or in the setup body (`const { title } = props`), copies the values once: computed properties, watchers and the template never see later prop changes. Use `props.title` where the value is read, or `const { title } = toRefs(props)` and `title.value`. In `<script setup>` the same goes for `const props = defineProps()` followed by `const { title } = props`; destructuring the `defineProps()` call itself is reactive since Vue 3.5 and is not reported. Destructuring inside a nested function (a computed getter, a watcher, a handler) re-reads the props each time and is fine. `initialX` / `defaultX` props, seeds copied once on purpose, are not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-setup-props-destructure
+
+## vue-doctor/reactivity/no-unowned-watcher
+- Category: Reactivity
+- Default Severity: off
+- Confidence: high
+- Fixable: No
+- Help: Create the watcher synchronously in setup, or keep its stop handle (`const stop = watch(...)`) and call `stop()` when it is no longer needed
+- Agent Guidance: A `watch`/`watchEffect` created synchronously in setup belongs to the component and stops when it unmounts. One created after an `await` or inside a timer, promise, event-listener or watch callback belongs to nothing: it keeps running after the component is gone (a memory leak and stale side effects), and a new one is added every time that code runs. Create the watcher in setup and let it react to state the async code sets, or keep the handle (`const stop = watch(...)`) and call `stop()` in `onUnmounted`, or create it inside an `effectScope().run()` you dispose. Only code that runs for a component is checked (a `.vue` file, a composable `useX`, a component `setup()`); watchers in app bootstrap code (`main.ts`, plugins, module top level), watchers whose handle is kept and `{ once: true }` watchers are not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-unowned-watcher
+
+## vue-doctor/reactivity/no-watch-for-computed
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Replace the watcher with a computed property: `const value = computed(() => transform(source))`
+- Agent Guidance: The watcher only derives a ref from its source, and nothing else writes that ref. Delete the watcher and the ref, and declare `const value = computed(() => ...)` using the same source. Refs that the user or other code also writes (a page reset, an editable copy of a prop) are not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/no-watch-for-computed
+
+## vue-doctor/reactivity/prefer-computed
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Use `const value = computed(() => expression)` instead of a watcher that only sets a ref
+- Agent Guidance: Replace the watcher that only assigns a ref with a `computed` that returns the same expression. Remove the now unused ref and its initial value.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/prefer-computed
+
+## vue-doctor/security/llm-prompt-injection
+- Category: Security
+- Default Severity: warning
+- Confidence: low
+- Fixable: No
+- Help: Do not concatenate untrusted user input directly into system prompts or instructions (prompt injection risk)
+- Agent Guidance: Keep system prompts and developer instructions fixed or parameterized via distinct message roles (`{ role: 'user', content: userInput }` rather than interpolating into `{ role: 'system' }`). Always configure output length boundaries (`max_tokens` / `maxTokens`) and input validation for AI/LLM endpoints.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/llm-prompt-injection
+
+## vue-doctor/security/no-dynamic-code
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Do not turn strings into code: pass a function to `setTimeout`, replace `new Function` with a lookup table, and use SFC templates or render functions instead of runtime-compiled templates
+- Agent Guidance: Remove code built from strings (`eval` itself is reported by `no-eval`). Replace `new Function(...)` with a function map or a safe expression parser; pass a function, not a string, to `setTimeout`/`setInterval` (`setTimeout(() => run(), 100)`); replace runtime template compilation (`compile(template)` from `vue`, `Vue.compile`, a non-literal `template:` option) with single-file components or render functions. A template that is a fixed string literal is not reported. Never compile a template that contains user input: that is client-side template injection (XSS).
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-dynamic-code
+
+## vue-doctor/security/no-eval
+- Category: Security
+- Default Severity: error
+- Confidence: high
+- Fixable: No
+- Help: Replace `eval()` with a safe alternative: `JSON.parse()` for data, or a lookup table of functions for dynamic behaviour
+- Agent Guidance: Remove `eval()`. Use `JSON.parse` for data, a lookup table or function map for dynamic dispatch, and never build code from strings.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-eval
+
+## vue-doctor/security/no-hardcoded-secret
+- Category: Security
+- Default Severity: error
+- Confidence: high
+- Fixable: No
+- Help: Revoke the key and load it from a server-side environment variable (`process.env.X` in `server/`). Only public keys (`VITE_*` / `NUXT_PUBLIC_*`) belong in client code
+- Agent Guidance: Remove the hardcoded credential from the source and treat it as leaked: it must be revoked and rotated, since it is already in git history and in the shipped bundle. Read the new key on the server from `process.env` (or Nuxt `runtimeConfig` outside `public`) and call the provider from a server route; never write the credential value into code, comments, commits or your reply.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-hardcoded-secret
+
+## vue-doctor/security/no-injection
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Pass values as query parameters (`?` / `$1`) or a tagged `sql` template, and run commands with `execFile`/`spawn` and an argument array, never through a shell string
+- Agent Guidance: SQL: do not build the statement with a template literal or `+` around request data. Use placeholders and pass the values separately (`db.query('SELECT * FROM users WHERE id = $1', [id])`, `pool.execute('... WHERE id = ?', [id])`), the tagged template of your client (Prisma `$queryRaw`\`...\``, Drizzle `sql\`...\``, `postgres` sql\`...\``), or the query builder. Identifiers (table or column names) cannot be bound: pick them from a fixed allowlist. Commands: replace `exec(\`cmd ${x}\`)` / `execSync` with `execFile('cmd', [x])` or `spawn('cmd', [x])` and do not set `shell: true`; validate the argument (allowlist or strict schema) as well. If the interpolated value is a constant or an allowlisted identifier, say so in a comment and suppress this finding with `vue-doctor-disable-next-line`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-injection
+
+## vue-doctor/security/no-javascript-url
+- Category: Security
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Replace the `javascript:` URL with a `<button @click>` handler, or a real URL
+- Agent Guidance: Remove `javascript:` URLs. For a placeholder link (`href="javascript:void(0)"`) use `<button type="button" @click="...">` (or `<a href="#" @click.prevent="...">`); for navigation use a real URL or `<RouterLink :to>`. Never build a URL from a `javascript:` prefix plus a variable. Comparisons such as `url.startsWith("javascript:")` are not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-javascript-url
+
+## vue-doctor/security/no-llm-sdk-in-client
+- Category: Security
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Call the LLM provider from a server route (Nuxt `server/api/*` or your backend) and keep its API key in a non-public environment variable or `runtimeConfig`
+- Agent Guidance: Code that runs in the browser must not call an LLM provider directly: the API key it needs ships to every visitor, who can then spend your quota. Move the provider SDK (`openai`, `@anthropic-ai/sdk`, `@google/generative-ai`, `@ai-sdk/<provider>`, ...) or the request to `api.openai.com` / `api.anthropic.com` / ... into a server route (Nuxt `server/api/chat.post.ts`, or a backend), read the key there from `process.env` or the non-public part of `runtimeConfig`, and have the client call that route (`$fetch('/api/chat')`, or `useChat` from `@ai-sdk/vue`). Remove `dangerouslyAllowBrowser: true`. If a key was already shipped, revoke and rotate it. Type-only imports (`import type`) are fine.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-llm-sdk-in-client
+
+## vue-doctor/security/no-open-redirect
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Redirect only to relative paths or allow-listed hosts: check `value.startsWith('/') && !value.startsWith('//')`, or parse it with `new URL(value, origin)` and compare the origin
+- Agent Guidance: Never pass a query parameter, body field or route param straight to `sendRedirect(event, x)`, `navigateTo(x, { external: true })` or a `Location` header: an attacker links to your site with `?next=https://evil.example` and uses your domain for phishing. Accept only a relative path (`next.startsWith('/') && !next.startsWith('//')`) or parse it with `new URL(next, requestOrigin)` and require `url.origin === requestOrigin` (or the host on an allowlist), and fall back to `/` otherwise. A redirect to a fixed path with the value only in the query string (`/login?next=${next}`) is fine. A validator call (`isSafeRedirect(x)`) or a prefix/origin check on the value before the call silences the finding.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-open-redirect
+
+## vue-doctor/security/no-prototype-pollution
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Prevent prototype pollution: do not assign user-controlled keys without checking for `__proto__`/`constructor`, and avoid deep-merging untrusted input into existing objects
+- Agent Guidance: When assigning to dynamic object properties (`obj[key] = value`) with user-controlled keys, ensure `key !== '__proto__' && key !== 'constructor' && key !== 'prototype'`, or use `Object.create(null)` / `Map` for arbitrary key-value storage. When merging untrusted input, avoid merging into shared or existing prototype-bearing objects.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-prototype-pollution
+
+## vue-doctor/security/no-secret-in-public-env
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Variables with a `VITE_` / `NUXT_PUBLIC_` prefix are inlined into the browser bundle; keep secrets in server-only variables
+- Agent Guidance: Do not read a secret through a public variable (`import.meta.env.VITE_*`, `process.env.NUXT_PUBLIC_*`, `useRuntimeConfig().public.*`): its value is shipped to every visitor. Rename it without the public prefix, read it only on the server (a `server/` route or a backend), and call that from the client. Rotate the secret, since it has already been exposed. Publishable and anon keys are fine in public variables.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-secret-in-public-env
+
+## vue-doctor/security/no-secret-named-literal
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Load the value from an environment variable instead of committing it. Only `VITE_*` / `NUXT_PUBLIC_*` values are meant for the client
+- Agent Guidance: Check whether the literal is a real credential. If it is, remove it from the source, revoke and rotate it, and read it from `process.env` on the server (or `runtimeConfig` outside `public` in Nuxt). If it is a public identifier or a test value, rename the variable so it is not secret-like, or suppress the finding with a reason. Never write the credential value into code, comments, commits or your reply.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-secret-named-literal
+
+## vue-doctor/security/no-ssrf
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Never fetch a URL taken from the request as is: parse it with `new URL()` and compare the host with an allowlist, or build the URL from a fixed base and a validated path
+- Agent Guidance: A `$fetch`/`ofetch`/`fetch`/`axios`/`proxyRequest` URL that starts with a value from `getQuery`, `readBody`, `getRouterParam`, `getHeader` or `event.context.params` lets an attacker make the server call internal services (cloud metadata at 169.254.169.254, localhost admin ports). Fix it by (1) keeping the host fixed and only interpolating a validated path segment (`$fetch(`${config.apiBase}/users/${id}`)` with `id` validated by `getValidatedRouterParams`), or (2) parsing the value with `new URL(value)` and requiring `url.protocol === 'https:'` and `allowedHosts.includes(url.hostname)` before the request; never an `includes`/`startsWith` check on the raw string, and block private IP ranges when the allowlist cannot be fixed. A validator call (`assertAllowedUrl(x)`, `schema.parse(x)`) or an allowlist/comparison check on the value before the call silences the finding.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-ssrf
+
+## vue-doctor/security/no-token-in-web-storage
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Keep tokens out of localStorage/sessionStorage: use an httpOnly, Secure, SameSite cookie set by the server, or keep the token in memory
+- Agent Guidance: Do not persist access/refresh tokens, JWTs or session ids in `localStorage`/`sessionStorage` (including `useLocalStorage`, `useStorage` and Pinia `persist`). Have the server set the session as an `httpOnly; Secure; SameSite=Lax` cookie and send requests with `credentials: "include"`; if a token must be handled in the browser, keep it in memory (a Pinia store without `persist`, or a module variable) and use short-lived tokens. In Pinia persistence, exclude credentials with `persist: { pick: ["theme"] }`. CSRF tokens are not reported.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-token-in-web-storage
+
+## vue-doctor/security/no-unsafe-html-sink
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Sanitize the HTML with DOMPurify (`el.innerHTML = DOMPurify.sanitize(html)`), or render text with `{{ }}` / `textContent`
+- Agent Guidance: Do not assign unsanitised strings to `innerHTML`/`outerHTML`, `insertAdjacentHTML`, `document.write` or `h(tag, { innerHTML })`. Prefer text: `el.textContent = value`, or `{{ value }}` in templates. If HTML is really required, sanitize it right at the sink, for example `el.innerHTML = DOMPurify.sanitize(html)`, so the sanitizer call is visible next to the sink. Literal strings and values passed through a sanitizer call are not reported. If the project sanitizes through its own wrapper (`sanitizeRichContent(html)`), list it in the rule's `sanitizers` option.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-unsafe-html-sink
+
+## vue-doctor/security/no-user-controlled-url
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Validate the URL before navigating: parse it with `new URL(value, location.origin)` and allow only `http:`/`https:` on your own origin
+- Agent Guidance: Never assign a route query/param, `location.hash`/`location.search` or `window.name` value straight to `location.href`, `location.assign/replace`, `window.open`, an `<a>`'s `href`, or `src`/`action`. Parse it first: `const url = new URL(value, location.origin)` and accept it only when `url.origin === location.origin` (or the host is on an allowlist) and `url.protocol` is `http:` or `https:`; otherwise fall back to `/`. For in-app navigation pass a path to `router.push`. A sanitizer or validator call (`sanitizeUrl(x)`, `isSafeUrl(x)`) next to the sink silences the finding.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-user-controlled-url
+
+## vue-doctor/security/postmessage-origin-check
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Check `event.origin` against an allowlist before using `event.data`, and pass an explicit target origin to `postMessage`
+- Agent Guidance: In every `message` listener, verify the sender first: `if (event.origin !== "https://trusted.example") return;` (compare against an exact origin or an allowlist, never `includes`/`startsWith`) before reading `event.data`; checking `event.source === iframe.contentWindow` also counts. When sending, pass the receiver's exact origin as the second argument of `postMessage`, never `"*"` for tokens, sessions or personal data.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/postmessage-origin-check
+
+## vue-doctor/server/auth-missing
+- Category: Server
+- Default Severity: warning
+- Confidence: low
+- Fixable: No
+- Help: Ensure sensitive, admin, or mutating server routes verify authentication or authorization
+- Agent Guidance: Admin routes (`server/api/admin/**`) and mutating endpoints (`.post`, `.put`, `.delete`, `.patch`) should enforce an authentication check (e.g. `await requireUserSession(event)`, `await getServerSession(event)`, or custom middleware setting `event.context.auth`). Guards named like `requireAdmin`/`ensureUser`/`assertOrgMember`, and `server/utils` functions that read the session and throw a 401/403, are recognised; list other project guards in the rule's `authFunctions` option. If the endpoint is intentionally public (such as `login.post.ts` or `register.post.ts`), suppress this advisory with `// vue-doctor-disable-next-line`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/server/auth-missing
+
+## vue-doctor/server/csrf-on-mutating-routes
+- Category: Server
+- Default Severity: warning
+- Confidence: low
+- Fixable: No
+- Help: Protect state-changing (mutating) API endpoints that authenticate with a session cookie against Cross-Site Request Forgery (CSRF)
+- Agent Guidance: A mutating endpoint (`.post`, `.put`, `.patch`, `.delete`) that authenticates with an ambient session cookie can be called from another site with the user's cookies: h3's `readBody` also parses form-encoded and untyped bodies, which a cross-site form can send without a preflight, so a JSON API is not protected by being JSON. Prefer one guard for all routes: a `server/middleware` that rejects non-GET `/api/**` requests whose `Sec-Fetch-Site` is present and not `same-origin`/`none` (or whose `Origin` is not your site), or `nuxt-security` / `nuxt-csurf`. Per route, compare `getRequestHeader(event, 'origin')` with the expected origin, require `content-type: application/json`, or verify a CSRF token. A session cookie with `SameSite=Lax` or `Strict` already blocks cross-site requests (not those from same-site subdomains); the rule reads that from the auth module's config.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/server/csrf-on-mutating-routes
+
+## vue-doctor/server/no-leaky-error-rethrow
+- Category: Server
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Do not send a caught error's message to the client, and let HTTP errors through a catch block instead of turning them into a 500
+- Agent Guidance: Nitro already turns an unhandled error into a generic 500 and logs its stack, so a handler does not need a try/catch to be safe. When it has one: (1) never put `error.message` of a caught error or of a Supabase/Prisma `{ error }` result into `createError({ statusMessage | message })`, because the client receives it and it can name tables, constraints or internal hosts; log it with `console.error("[Tag] ...", error)` and throw a fixed, generic `statusMessage`. (2) Rethrow HTTP errors before wrapping: `throw isError(error) ? error : createError({ statusCode: 500, statusMessage: "..." })` (h3 `isError`), so a 400/401/403/404 thrown in the try block keeps its status.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/server/no-leaky-error-rethrow
+
+## vue-doctor/server/require-input-validation
+- Category: Server
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Validate request input with `getValidatedQuery`/`readValidatedBody`/`getValidatedRouterParams` and a schema (zod, valibot), or run `schema.parse()` on it before use
+- Agent Guidance: Replace `getQuery(event)` with `getValidatedQuery(event, schema.parse)`, `readBody(event)` with `readValidatedBody(event, schema.parse)` and `getRouterParam(event, 'id')` with `getValidatedRouterParams(event, schema.parse)` (zod, valibot or arktype schema; a TypeScript generic like `readBody<Foo>(event)` or a cast like `body as Foo` is not validation, it only asserts a type). Or keep the raw read and pass the result through `schema.parse(...)` / `safeParse` before using it, throwing `createError({ statusCode: 400 })` on failure. A route param only needs a presence check that throws (`if (!id) throw createError({ statusCode: 400 })`), since it is always a string. A single header read for authentication or forwarding can be compared against the expected value instead. If the project validates through its own helper (`parseBody(event, schema)`), list it in the rule's `validators` option.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/server/require-input-validation
+
+## vue-doctor/server/secure-cookie-flags
+- Category: Server
+- Default Severity: warning
+- Confidence: medium
+- Fixable: Yes (--fix)
+- Help: Set `httpOnly: true`, `secure: true`, and `sameSite: 'lax'` (or `'strict'`) on sensitive authentication/session cookies
+- Agent Guidance: When setting sensitive cookies with `setCookie(event, name, value, options)` in Nuxt server handlers, always set `httpOnly: true` (prevents XSS theft), `secure: true` (or `process.env.NODE_ENV === 'production'`) and `sameSite: 'lax'` or `'strict'` (prevents CSRF). For client-readable non-sensitive cookies (e.g. UI theme preference), this rule will not trigger if the name does not match auth/session keywords.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/server/secure-cookie-flags
+
+## vue-doctor/server/server-no-console-in-handler
+- Category: Server
+- Default Severity: warning
+- Confidence: medium
+- Fixable: Yes (--fix --unsafe)
+- Help: Remove debug `console.log/debug/trace` calls from request handlers; they flood production logs and can leak request data
+- Agent Guidance: Delete leftover `console.log`, `console.debug` and `console.trace` calls in `server/api`, `server/routes` and `server/middleware` handlers, especially ones that print request data, user ids, emails or addresses (PII). If the message reports a degraded path or a failure someone must act on, keep it as `console.warn` or `console.error` with a fixed prefix and no personal data. Do not add a logging library just for this.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/server/server-no-console-in-handler
+
+## vue-doctor/nuxt/no-sensitive-public-file
+- Category: Nuxt
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Everything in `public/` (and Nuxt's `static/`) is deployed and downloadable by anyone: move secrets, dumps, keys and logs out of it and delete source maps and backups from the folder
+- Agent Guidance: Move the flagged file out of `public/` (or `static/`): secrets and keys belong in the server environment or a secret store, never in the web root; delete backups, logs, dumps and OS files (add them to .gitignore). For `.env`, private keys and database dumps, treat the contents as leaked if the site was ever deployed with the file: tell the user to rotate them, and do not print their content. For source maps, build with `sourcemap: false` for production (or upload them to the error tracker and do not copy them to the web root).
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/nuxt/no-sensitive-public-file
+
+## vue-doctor/security/no-committed-env
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Do not commit `.env` files with secrets: untrack the file, add it to .gitignore, rotate the secrets and commit a `.env.example` without values
+- Agent Guidance: Run `git rm --cached <file>` to stop tracking the file (keep it on disk), add `.env` and `.env.*` (with `!.env.example`) to .gitignore, and commit a `.env.example` that lists the variable names without values. Treat every secret in the file as leaked, since it stays in git history: rotate it, and tell the user that history cleaning (git filter-repo) is their decision. Never print the values.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-committed-env
+
+## vue-doctor/security/no-secret-in-public-env-file
+- Category: Security
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: `VITE_*`, `NUXT_PUBLIC_*` and `PUBLIC_*` variables are inlined into the browser bundle; rename secrets without the public prefix and read them on the server
+- Agent Guidance: In the `.env*` file, rename the variable so it no longer starts with `VITE_`, `VUE_APP_`, `NUXT_PUBLIC_` or `PUBLIC_`, and read it only on the server (for Nuxt, a top-level `runtimeConfig` key filled from `NUXT_<NAME>`). Update every place that reads the old name. Rotate the secret, since public variables end up in the shipped JavaScript. Do not print or copy the value. Publishable and anon keys can stay public.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/no-secret-in-public-env-file
+
+## vue-doctor/supply-chain/lockfile-integrity
+- Category: Supply Chain
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Commit exactly one lockfile that belongs to your package manager and make sure every package in it is resolved from your registry
+- Agent Guidance: Missing lockfile: run the project's install command (`npm install`, `pnpm install` or `yarn install`) and commit the generated lockfile. Several lockfiles: keep the one of the package manager the project uses (check the `packageManager` field and the CI install step), delete the others and untrack them. Packages from another host: find out why they are there (a private mirror should be listed in `.npmrc`; otherwise reinstall from the default registry) and regenerate the lockfile; do not edit URLs in the lockfile by hand and do not rewrite hosts to make the finding disappear.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/supply-chain/lockfile-integrity
+
+## vue-doctor/supply-chain/no-dependency-install-scripts
+- Category: Supply Chain
+- Default Severity: warning
+- Confidence: low
+- Fixable: No
+- Help: Review dependencies that run code at install time and record the decision: npm `allowScripts` (`npm approve-scripts`), pnpm `onlyBuiltDependencies`, Bun `trustedDependencies`
+- Agent Guidance: Do not remove the dependency just because it has an install script: many native packages need one. Check that the package is the one intended (name, publisher, download count), then record the review in the package manager's allowlist, which silences the finding: npm 11 `allowScripts` in package.json (`npm approve-scripts <pkg>`), pnpm `onlyBuiltDependencies`, Bun `trustedDependencies`. Scripts that only `echo` or `exit 0` are not reported. Report the list to the user rather than silently changing install behaviour.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/supply-chain/no-dependency-install-scripts
+
+## vue-doctor/supply-chain/no-remote-dependency-spec
+- Category: Supply Chain
+- Default Severity: warning
+- Confidence: medium
+- Fixable: No
+- Help: Depend on a version published to the registry; if you need a fork, publish it (scoped) or pin the git dependency to a full commit hash
+- Agent Guidance: For each flagged dependency in package.json, replace the git/tarball/http spec with a version range from the registry when the package is published there. If it is an unpublished fork, either publish it under a scope or pin the git spec to a full 40-character commit hash (`github:user/repo#<sha>`). Never switch an `http://` URL to a different host; use `https://` or the registry. Re-run the install command so the lockfile follows.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/supply-chain/no-remote-dependency-spec
+
+## vue-doctor/supply-chain/vulnerable-dependency
+- Category: Supply Chain
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Upgrade the dependency to a fixed version (see the advisory), or replace it; run your package manager's update, then re-run the audit
+- Agent Guidance: Upgrade the named package to the fixed version in the message using the project's package manager (npm/pnpm/yarn/bun update or install name@version), and regenerate the lockfile through the package manager, never by editing it by hand. For a transitive dependency, upgrade the direct dependency that pulls it in, or add an `overrides`/`resolutions` entry only when no newer parent exists. Run the tests afterwards. If no fixed version exists, say so instead of silencing the finding.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/supply-chain/vulnerable-dependency
+
+## vue/require-v-for-key
+- Category: Correctness
+- Default Severity: error
+- Confidence: high
+- Fixable: No
+- Help: Add a unique `:key` attribute to every `v-for` iteration element
+- Agent Guidance: Add a unique, stable `:key` to the element that has `v-for` (an id from the data, not the index).
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/vue-require-v-for-key
+
+## vue/no-use-v-if-with-v-for
+- Category: Performance
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Move `v-if` to a wrapper element or use `computed` to filter the list
+- Agent Guidance: Do not put `v-if` and `v-for` on the same element. Filter the list in a `computed` and iterate the result, or move `v-if` to a wrapping `<template>`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/performance/vue-no-use-v-if-with-v-for
+
+## vue/no-template-shadow
+- Category: Correctness
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Rename the variable to avoid shadowing a component property
+- Agent Guidance: Rename the `v-for`/slot variable so it no longer shadows a prop, data or setup binding of the same name.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/vue-no-template-shadow
+
+## vue/valid-v-slot
+- Category: Correctness
+- Default Severity: error
+- Confidence: high
+- Fixable: No
+- Help: Use `v-slot` only on `<template>` elements or component direct children
+- Agent Guidance: Use `v-slot` (or `#`) only on `<template>` or on a component's direct slot, with a valid name and at most one default slot.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/vue-valid-v-slot
+
+## vue/require-explicit-emits
+- Category: Correctness
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Define emits with `defineEmits()` for better documentation and type checking
+- Agent Guidance: Declare every emitted event in `defineEmits()` (or the `emits` option) and use those names when emitting.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/vue-require-explicit-emits
+
+## vue/component-name-in-template-casing
+- Category: Architecture
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Use PascalCase for component names in templates: `<MyComponent>`
+- Agent Guidance: Write component tags in PascalCase, for example `<MyComponent />`, instead of kebab-case or lowercase.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/architecture/vue-component-name-in-template-casing
+
+## vue/no-unused-vars
+- Category: Dead Code
+- Default Severity: warning
+- Confidence: high
+- Fixable: Yes (--fix)
+- Help: Remove the unused variable or prefix with `_` to indicate intentional
+- Agent Guidance: Remove the unused `v-for`/slot-scope variable, or prefix it with an underscore if the position is required.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/dead-code/vue-no-unused-vars
+
+## vue/no-mutating-props
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Never modify a prop directly — emit an event to the parent instead
+- Agent Guidance: Never assign to a prop or mutate it in the template. Emit an event so the parent updates the value, or copy the prop into local state.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/vue-no-mutating-props
+
+## vue/no-computed-properties-in-data
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Move the reference into `computed` or `setup()` instead of `data()`
+- Agent Guidance: Do not reference computed properties from `data()`; they are not ready yet. Derive the value inside a `computed` or `setup()` instead.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/vue-no-computed-properties-in-data
+
+## vue/no-side-effects-in-computed-properties
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Computed properties must be pure — move side effects to `watch` or methods
+- Agent Guidance: Make the computed pure: move mutations and assignments to methods, watchers or event handlers.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/vue-no-side-effects-in-computed-properties
+
+## vue/no-async-in-computed-properties
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Use `watchEffect` or an async composable instead of async computed
+- Agent Guidance: Computed properties cannot be async. Use `watch`/`watchEffect` with a ref, or an async composable, and expose the result.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/vue-no-async-in-computed-properties
+
+## vue/return-in-computed-property
+- Category: Correctness
+- Default Severity: error
+- Confidence: high
+- Fixable: No
+- Help: Every computed property must return a value
+- Agent Guidance: Return a value on every code path of the computed getter.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/vue-return-in-computed-property
+
+## vue/no-ref-as-operand
+- Category: Reactivity
+- Default Severity: warning
+- Confidence: high
+- Fixable: No
+- Help: Use `.value` to access the ref value in expressions
+- Agent Guidance: Access a ref's value through `.value` in script code (not in the template, where refs unwrap automatically).
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/reactivity/vue-no-ref-as-operand
+
+## vue/valid-v-bind
+- Category: Correctness
+- Default Severity: error
+- Confidence: high
+- Fixable: No
+- Help: Fix the `v-bind` / `:` directive syntax
+- Agent Guidance: Fix the `v-bind`/`:` syntax: it needs an argument or object, a non-empty value, and valid modifiers.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/vue-valid-v-bind
+
+## vue/valid-v-on
+- Category: Correctness
+- Default Severity: error
+- Confidence: high
+- Fixable: No
+- Help: Fix the `v-on` / `@` directive syntax
+- Agent Guidance: Fix the `v-on`/`@` syntax: it needs an event name and a valid handler expression or method.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/vue-valid-v-on
+
+## vue/valid-v-model
+- Category: Correctness
+- Default Severity: error
+- Confidence: high
+- Fixable: No
+- Help: Fix the `v-model` directive — it must bind to a writable expression
+- Agent Guidance: Bind `v-model` to a writable variable or property; do not use it on a v-for alias, literal or computed expression.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/vue-valid-v-model
+
+## vue/no-dupe-keys
+- Category: Correctness
+- Default Severity: error
+- Confidence: high
+- Fixable: No
+- Help: Remove the duplicate key — properties and computed names must be unique
+- Agent Guidance: Rename or remove the duplicate; props, data, computed and methods must not share names.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/vue-no-dupe-keys
+
+## vue/no-duplicate-attributes
+- Category: Correctness
+- Default Severity: error
+- Confidence: high
+- Fixable: No
+- Help: Remove the duplicate attribute from the template tag
+- Agent Guidance: Remove the repeated attribute from the element; merge `class`/`style` values if both are needed.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/correctness/vue-no-duplicate-attributes
+
+## vue/no-template-target-blank
+- Category: Security
+- Default Severity: warning
+- Confidence: high
+- Fixable: Yes (--fix)
+- Help: Add `rel="noopener noreferrer"` to links that use `target="_blank"`
+- Agent Guidance: Add `rel="noopener noreferrer"` to every link with `target="_blank"`.
+- Docs: https://remylagerweij.github.io/vue-doctor/rules/security/vue-no-template-target-blank
+

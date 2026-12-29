@@ -3,15 +3,28 @@ name: Release
 on:
   push:
     branches: [main]
+    tags:
+      - 'v*'
+      - '[0-9]*'
+      - '@remylagerweij/vue-doctor@*'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag or version to publish (leave blank to auto-detect latest tag)'
+        required: false
+        type: string
 
 permissions:
   contents: write
+  packages: write
   pull-requests: write
   id-token: write # Required for NPM Provenance (OIDC)
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -19,16 +32,19 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Upgrade npm for OIDC support
-        run: npm install -g npm@latest
+        run: npm install -g npm@11.21.0
 
       - name: Install dependencies
         run: npm ci
@@ -38,30 +54,169 @@ jobs:
 
       - name: Create Release PR or Publish
         id: changesets
-        uses: changesets/action@v1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
-          publish: npx changeset publish
-          title: "chore: version packages"
-          commit: "chore: version packages"
-          createGithubReleases: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          publish-script: npx changeset publish
+          pr-title: "chore: version packages"
+          commit-message: "chore: version packages"
+          create-github-releases: true
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ""
+          # npm trusted publishing (OIDC) — no NPM_TOKEN needed with changesets/action v2.
           NPM_CONFIG_PROVENANCE: true
 
-      - name: Push SemVer Tags for GitHub Actions
-        if: steps.changesets.outputs.published == 'true'
+      - name: Publish Tagged Release to NPM
+        id: publish_tag
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: |
-          VERSION=$(node -p "require('./packages/vue-doctor/package.json').version")
-          MAJOR=$(node -p "require('./packages/vue-doctor/package.json').version.split('.')[0]")
+          set -o pipefail
+          # 1. Resolve raw tag name
+          RAW_TAG="${{ inputs.tag }}"
+          if [ -z "$RAW_TAG" ] && [ "${{ github.event_name }}" = "release" ]; then
+            RAW_TAG="${{ github.event.release.tag_name }}"
+          fi
+          if [ -z "$RAW_TAG" ] && [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            RAW_TAG="${{ github.ref_name }}"
+          fi
+          if [ -z "$RAW_TAG" ]; then
+            RAW_TAG=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
+          fi
+          if [ -z "$RAW_TAG" ]; then
+            RAW_TAG=$(git describe --tags --abbrev=0 --match "v*" --match "[0-9]*" --match "@remylagerweij/vue-doctor@*" 2>/dev/null || git tag -l | sort -V | tail -n1)
+          fi
+
+          echo "Resolved raw tag: $RAW_TAG"
+          if [ -z "$RAW_TAG" ]; then
+            echo "::error::No tag found or provided to publish."
+            exit 1
+          fi
+
+          # 2. Extract clean SemVer
+          VERSION=$(echo "$RAW_TAG" | sed -E 's/^.*@//' | sed -E 's/^v//')
+          echo "Normalized version: $VERSION"
+
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            echo "Tag '$RAW_TAG' (normalized: '$VERSION') is not a valid semver version. Skipping publish."
+            exit 0
+          fi
+
+          # 3. Synchronize packages/vue-doctor/package.json version if needed and rebuild
+          CURRENT_VERSION=$(node -p "require('./packages/vue-doctor/package.json').version")
+          if [ "$CURRENT_VERSION" != "$VERSION" ]; then
+            echo "Updating packages/vue-doctor/package.json from $CURRENT_VERSION to $VERSION"
+            npm --no-git-tag-version version "$VERSION" --workspace=@remylagerweij/vue-doctor
+            npm run build
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          # 4. Check if already published on npm
+          if npm view "@remylagerweij/vue-doctor@$VERSION" version >/dev/null 2>&1; then
+            echo "Version $VERSION of @remylagerweij/vue-doctor is already published on npm. Skipping publish."
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # 5. Publish to NPM with provenance
+          PUBLISH_LOG=$(mktemp)
+          if npm publish --workspace=@remylagerweij/vue-doctor --provenance --access public 2>&1 | tee "$PUBLISH_LOG"; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          elif grep -qE "E409|EPUBLISHCONFLICT|previously (published|staged) version" "$PUBLISH_LOG"; then
+            echo "Version $VERSION of @remylagerweij/vue-doctor was already published or staged concurrently."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            # Check if package version was published concurrently or staged
+            sleep 5
+            if npm view "@remylagerweij/vue-doctor@$VERSION" version >/dev/null 2>&1; then
+              echo "Version $VERSION of @remylagerweij/vue-doctor is confirmed on npm."
+              echo "published=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::npm publish failed for version $VERSION"
+              exit 1
+            fi
+          fi
+        env:
+          NPM_CONFIG_PROVENANCE: true
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish to GitHub Packages
+        id: publish_github_packages
+        if: steps.changesets.outputs.published == 'true' || steps.publish_tag.outputs.version != '' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        run: |
+          set -o pipefail
+          VERSION="${{ steps.publish_tag.outputs.version }}"
+          if [ -z "$VERSION" ]; then
+            VERSION=$(node -p "require('./packages/vue-doctor/package.json').version")
+          fi
+
+          # Only publish to GitHub Packages if this version is published on npm (or was just published in this run)
+          if [ "${{ steps.changesets.outputs.published }}" != "true" ] && [ "${{ steps.publish_tag.outputs.published }}" != "true" ]; then
+            if ! npm view "@remylagerweij/vue-doctor@$VERSION" version >/dev/null 2>&1; then
+              echo "Version $VERSION is not yet published on npm. Skipping GitHub Packages sync."
+              exit 0
+            fi
+          fi
+
+          if npm view "@remylagerweij/vue-doctor@$VERSION" version \
+            --registry=https://npm.pkg.github.com \
+            --//npm.pkg.github.com/:_authToken="$GH_TOKEN" >/dev/null 2>&1; then
+            echo "Version $VERSION of @remylagerweij/vue-doctor is already published on GitHub Packages."
+            exit 0
+          fi
+
+          echo "Publishing @remylagerweij/vue-doctor@$VERSION to GitHub Packages..."
+          GPR_LOG=$(mktemp)
+          if npm publish --workspace=@remylagerweij/vue-doctor \
+            --registry=https://npm.pkg.github.com \
+            --//npm.pkg.github.com/:_authToken="$GH_TOKEN" \
+            --provenance=false \
+            --access public 2>&1 | tee "$GPR_LOG"; then
+            echo "Successfully published @remylagerweij/vue-doctor@$VERSION to GitHub Packages."
+          elif grep -qiE "E409|EPUBLISHCONFLICT|cannot publish over|already exists" "$GPR_LOG"; then
+            echo "Version $VERSION of @remylagerweij/vue-doctor is already published on GitHub Packages."
+          elif npm view "@remylagerweij/vue-doctor@$VERSION" version \
+            --registry=https://npm.pkg.github.com \
+            --//npm.pkg.github.com/:_authToken="$GH_TOKEN" >/dev/null 2>&1; then
+            echo "Version $VERSION of @remylagerweij/vue-doctor is confirmed on GitHub Packages."
+          else
+            echo "::error::GitHub Packages publish failed for version $VERSION"
+            exit 1
+          fi
+        env:
+          NPM_CONFIG_PROVENANCE: false
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push SemVer Tags for GitHub Actions
+        if: steps.changesets.outputs.published == 'true' || steps.publish_tag.outputs.published == 'true'
+        run: |
+          VERSION="${{ steps.publish_tag.outputs.version }}"
+          if [ -z "$VERSION" ]; then
+            VERSION=$(node -p "require('./packages/vue-doctor/package.json').version")
+          fi
+          MAJOR=$(echo "$VERSION" | cut -d. -f1)
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Force update the major vX tag (e.g. v1) to point to this release
+          # Force update the major vX tag (e.g. v2) to point to this release
           git tag -fa "v$MAJOR" -m "Release v$VERSION"
           git push origin "v$MAJOR" --force
 
-          # Also push the exact version tag (e.g. v1.0.1) just in case users want strict pinning
-          git tag -fa "v$VERSION" -m "Release v$VERSION"
-          git push origin "v$VERSION" --force
+          # Ensure the exact immutable semver tag (e.g. v2.0.4) exists
+          git fetch origin --tags 2>/dev/null || true
+          if ! git rev-parse "refs/tags/v$VERSION" >/dev/null 2>&1; then
+            git tag -a "v$VERSION" -m "Release v$VERSION" || true
+            git push origin "v$VERSION" || true
+          fi
+
+          # Ensure a GitHub Release exists for this version
+          TAG_FOR_RELEASE="v$VERSION"
+          if git rev-parse "$VERSION" >/dev/null 2>&1; then
+            TAG_FOR_RELEASE="$VERSION"
+          fi
+          if ! gh release view "$TAG_FOR_RELEASE" >/dev/null 2>&1 && ! gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release create "v$VERSION" --generate-notes --title "v$VERSION"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

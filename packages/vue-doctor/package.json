@@ -1,17 +1,47 @@
 {
   "name": "@remylagerweij/vue-doctor",
-  "version": "1.1.2",
-  "description": "Diagnose and fix performance issues in your Vue.js app",
+  "version": "2.5.0",
+  "description": "Production-grade diagnostics, performance optimization, security auditing, and dead-code detection for Vue.js and Nuxt applications. Features automated codemods, CI quality gates, and AI agent integration (MCP).",
   "keywords": [
-    "diagnostics",
-    "linter",
+    "vue",
+    "vue3",
+    "vuejs",
     "nuxt",
+    "nuxt3",
+    "vue-doctor",
+    "linter",
+    "diagnostics",
     "performance",
-    "vue"
+    "security",
+    "security-audit",
+    "dead-code",
+    "unused-exports",
+    "knip",
+    "oxlint",
+    "eslint-plugin-vue",
+    "bundle-size",
+    "health-score",
+    "static-analysis",
+    "code-quality",
+    "codemod",
+    "autofix",
+    "mcp",
+    "mcp-server",
+    "ai-agents",
+    "ci-cd",
+    "github-action",
+    "reactivity",
+    "pinia",
+    "vue-router",
+    "ast"
   ],
-  "homepage": "https://github.com/remylagerweij/vue-doctor#readme",
+  "homepage": "https://remylagerweij.github.io/vue-doctor/",
   "bugs": {
     "url": "https://github.com/remylagerweij/vue-doctor/issues"
+  },
+  "author": {
+    "name": "Remy Martin Lagerweij",
+    "url": "https://github.com/remylagerweij"
   },
   "license": "MIT",
   "repository": {
@@ -20,16 +50,20 @@
     "directory": "packages/vue-doctor"
   },
   "bin": {
-    "vue-doctor": "./dist/cli.js"
+    "vue-doctor": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "schema"
   ],
   "type": "module",
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
   "exports": {
     ".": {
-      "types": "./dist/cli.d.ts",
-      "default": "./dist/cli.js"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
     "./api": {
       "types": "./dist/index.d.ts",
@@ -38,7 +72,10 @@
     "./eslint-plugin": {
       "types": "./dist/vue-doctor-plugin.d.ts",
       "default": "./dist/vue-doctor-plugin.js"
-    }
+    },
+    "./package.json": "./package.json",
+    "./schema.json": "./schema/vue-doctor.schema.json",
+    "./report-schema.json": "./schema/report.schema.json"
   },
   "publishConfig": {
     "access": "public",
@@ -46,24 +83,44 @@
   },
   "scripts": {
     "dev": "tsdown --watch",
-    "build": "rm -rf dist && NODE_ENV=production tsdown",
-    "typecheck": "tsc --noEmit",
-    "test": "npm run build && vitest run"
+    "prebuild": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "tsdown",
+    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit && node ../../node_modules/typescript/bin/tsc -p tsconfig.test.json",
+    "test": "npm run build && vitest run",
+    "test:coverage": "npm run build && vitest run --coverage",
+    "fuzz": "npm run build && jiti tests/fuzz/cli.ts",
+    "rules:generate": "node scripts/generate-rules.mjs",
+    "rules:table": "jiti scripts/generate-rules-table.ts",
+    "docs:gen": "jiti scripts/generate-all-docs.ts",
+    "snapshot:update": "vitest run tests/fixture-snapshots.test.ts -u",
+    "benchmark": "node scripts/benchmark/benchmark.mjs",
+    "benchmark:precision": "node scripts/benchmark/precision.mjs",
+    "schema:update": "vitest run tests/config.test.ts tests/report.test.ts -u",
+    "corpus:discover": "node scripts/corpus/discover.mjs",
+    "corpus:aggregate": "node scripts/corpus/aggregate.mjs"
   },
   "dependencies": {
-    "commander": "^14.0.3",
-    "eslint": "^10.0.0",
-    "eslint-plugin-vue": "^10.8.0",
-    "knip": "^5.83.1",
-    "ora": "^9.3.0",
-    "oxlint": "^1.47.0",
+    "@clack/prompts": "^1.9.0",
+    "@typescript-eslint/parser": "^8.77.0",
+    "commander": "^15.1.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.14.0",
+    "espree": "^11.2.0",
+    "jiti": "^2.7.0",
+    "knip": "^6.58.0",
+    "oxlint": "1.98.0",
     "picocolors": "^1.1.1",
-    "prompts": "^2.4.2",
-    "typescript": ">=5.0.4 <7",
-    "vue-eslint-parser": "^10.4.0"
+    "typescript": "~6.0.3",
+    "vue-eslint-parser": "^10.5.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/prompts": "^2.4.9",
-    "tsdown": "^0.20.3"
-  }
+    "@vitest/coverage-v8": "^5.1.2",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "happy-dom": "^21.0.4",
+    "tsdown": "^0.23.12"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts"
 }

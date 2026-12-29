@@ -1,167 +1,289 @@
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ERROR_PREVIEW_LENGTH_CHARS } from "../constants.js";
-import type { Diagnostic } from "../types.js";
+import { fileURLToPath } from "node:url";
+import type { RuleOptionsById, TemplateRuleOverrides } from "../plugin/registry.js";
+import type { Diagnostic, Framework } from "../types.js";
+import {
+  lintVueBatch,
+  toProjectRelativePath,
+  type EslintBatchResult,
+  type EslintWorkerRequest,
+  type EslintWorkerResponse,
+} from "./eslint-vue-core.js";
+import { createProjectGitignoreMatcher } from "./gitignore.js";
+import { readProjectLinterConfig } from "./project-linter-config.js";
 
-interface EslintMessage {
-  ruleId: string | null;
-  severity: 1 | 2;
-  message: string;
-  line: number;
-  column: number;
+export const ESLINT_WORKER_FILE_THRESHOLD = 24;
+export const DEFAULT_ESLINT_BATCH_TIMEOUT_MS = 60_000;
+const MAX_ESLINT_WORKERS = 4;
+
+const ALWAYS_IGNORED_DIRECTORY_NAMES = new Set([
+  ".git",
+  "node_modules",
+  "dist",
+  ".nuxt",
+  ".output",
+  "coverage",
+]);
+
+export interface EslintWorkerOptions {
+  /** Force worker pool on/off (default: auto when > 24 `.vue` files and built `eslint-worker.js` exists). */
+  useWorkers?: boolean;
+  /** Override path to `eslint-worker.js` (primarily for unit tests). */
+  workerPath?: string;
+  /** Per-batch timeout in milliseconds (default: 60,000). */
+  batchTimeoutMs?: number;
+  /** Minimum `.vue` file count before using worker threads (default: 24). */
+  workerThreshold?: number;
 }
 
-interface EslintResult {
-  filePath: string;
-  messages: EslintMessage[];
-}
-
-const TEMPLATE_RULES: Record<string, [number, string]> = {
-  "vue/require-v-for-key": [2, "Correctness"],
-  "vue/no-use-v-if-with-v-for": [2, "Performance"],
-  "vue/no-template-shadow": [1, "Correctness"],
-  "vue/valid-v-slot": [2, "Correctness"],
-  "vue/no-v-html": [1, "Security"],
-  "vue/require-explicit-emits": [1, "Correctness"],
-  "vue/component-name-in-template-casing": [1, "Architecture"],
-  "vue/no-unused-vars": [1, "Dead Code"],
-  "vue/no-mutating-props": [2, "Reactivity"],
-  "vue/no-computed-properties-in-data": [2, "Reactivity"],
-  "vue/no-side-effects-in-computed-properties": [2, "Reactivity"],
-  "vue/no-async-in-computed-properties": [2, "Reactivity"],
-  "vue/return-in-computed-property": [2, "Correctness"],
-  "vue/no-ref-as-operand": [2, "Reactivity"],
-  "vue/valid-v-bind": [2, "Correctness"],
-  "vue/valid-v-on": [2, "Correctness"],
-  "vue/valid-v-model": [2, "Correctness"],
-  "vue/no-dupe-keys": [2, "Correctness"],
-  "vue/no-duplicate-attributes": [2, "Correctness"],
+export const resolveEslintWorkerCount = (
+  batchCount: number,
+  parallelism: number = os.availableParallelism(),
+): number => {
+  const cpuBudget = Math.min(Math.max(parallelism - 1, 1), MAX_ESLINT_WORKERS);
+  return Math.min(cpuBudget, Math.max(1, batchCount));
 };
 
-const RULE_HELP_MAP: Record<string, string> = {
-  "vue/require-v-for-key": "Add a unique `:key` attribute to every `v-for` iteration element",
-  "vue/no-use-v-if-with-v-for": "Move `v-if` to a wrapper element or use `computed` to filter the list",
-  "vue/no-template-shadow": "Rename the variable to avoid shadowing a component property",
-  "vue/valid-v-slot": "Use `v-slot` only on `<template>` elements or component direct children",
-  "vue/no-v-html": "Sanitize content with DOMPurify or use text interpolation `{{ }}`",
-  "vue/require-explicit-emits": "Define emits with `defineEmits()` for better documentation and type checking",
-  "vue/component-name-in-template-casing": "Use PascalCase for component names in templates: `<MyComponent>`",
-  "vue/no-unused-vars": "Remove the unused variable or prefix with `_` to indicate intentional",
-  "vue/no-mutating-props": "Never modify a prop directly — emit an event to the parent instead",
-  "vue/no-computed-properties-in-data": "Move the reference into `computed` or `setup()` instead of `data()`",
-  "vue/no-side-effects-in-computed-properties": "Computed properties must be pure — move side effects to `watch` or methods",
-  "vue/no-async-in-computed-properties": "Use `watchEffect` or an async composable instead of async computed",
-  "vue/return-in-computed-property": "Every computed property must return a value",
-  "vue/no-ref-as-operand": "Use `.value` to access the ref value in expressions",
-  "vue/valid-v-bind": "Fix the `v-bind` / `:` directive syntax",
-  "vue/valid-v-on": "Fix the `v-on` / `@` directive syntax",
-  "vue/valid-v-model": "Fix the `v-model` directive — it must bind to a writable expression",
-  "vue/no-dupe-keys": "Remove the duplicate key — properties and computed names must be unique",
-  "vue/no-duplicate-attributes": "Remove the duplicate attribute from the template tag",
+export const shardFilesIntoBatches = (files: readonly string[], workerCount: number): string[][] => {
+  if (files.length === 0) return [];
+  const targetBatches = Math.max(workerCount, Math.min(files.length, workerCount * 2));
+  const batchSize = Math.max(1, Math.ceil(files.length / targetBatches));
+  const batches: string[][] = [];
+  for (let index = 0; index < files.length; index += batchSize) {
+    batches.push(files.slice(index, index + batchSize));
+  }
+  return batches;
 };
 
-const buildEslintConfig = (): object => {
-  const rules: Record<string, any> = {};
-  for (const [ruleName, [severity]] of Object.entries(TEMPLATE_RULES)) {
-    rules[ruleName] = severity === 2 ? "error" : "warn";
+const resolveSiblingWorkerPath = (): string | null => {
+  const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
+  const candidate = path.join(currentDirectory, "eslint-worker.js");
+  return fs.existsSync(candidate) ? candidate : null;
+};
+
+const discoverVueFiles = (rootDirectory: string): string[] => {
+  const matcher = createProjectGitignoreMatcher(rootDirectory);
+  const discovered: string[] = [];
+
+  const walk = (directory: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (ALWAYS_IGNORED_DIRECTORY_NAMES.has(entry.name)) continue;
+      const fullPath = path.join(directory, entry.name);
+      const relativePath = toProjectRelativePath(rootDirectory, fullPath);
+      const isDirectory = entry.isDirectory();
+      if (matcher.ignores(relativePath, isDirectory)) continue;
+      if (isDirectory) {
+        walk(fullPath);
+      } else if (entry.isFile() && entry.name.endsWith(".vue")) {
+        discovered.push(relativePath);
+      }
+    }
+  };
+
+  walk(rootDirectory);
+  return discovered
+    .sort()
+    .map((relativePath) => path.resolve(rootDirectory, relativePath));
+};
+
+const resolveFilesToLint = (rootDirectory: string, includePaths: string[]): string[] => {
+  const matcher = createProjectGitignoreMatcher(rootDirectory);
+  const seen = new Set<string>();
+  const resolved: string[] = [];
+
+  for (const filePath of includePaths) {
+    if (!filePath.endsWith(".vue")) continue;
+    const absolutePath = path.resolve(rootDirectory, filePath);
+    const relativePath = path.relative(rootDirectory, absolutePath);
+    if (
+      relativePath.startsWith("..") ||
+      path.isAbsolute(relativePath) ||
+      !fs.existsSync(absolutePath)
+    ) {
+      continue;
+    }
+    const posixRelative = relativePath.split(path.sep).join("/");
+    if (matcher.ignores(posixRelative, false)) continue;
+    if (!seen.has(absolutePath)) {
+      seen.add(absolutePath);
+      resolved.push(absolutePath);
+    }
   }
 
-  return {
-    parser: "vue-eslint-parser",
-    plugins: ["vue"],
-    rules,
-    env: {
-      browser: true,
-      es2021: true,
-    },
-  };
+  return resolved;
 };
 
-const getCategoryForRule = (ruleId: string): string =>
-  TEMPLATE_RULES[ruleId]?.[1] ?? "Template";
+const runBatchesInWorkers = async (
+  workerPath: string,
+  rootDirectory: string,
+  files: string[],
+  framework: Framework,
+  templateRuleOverrides: TemplateRuleOverrides,
+  batchTimeoutMs: number,
+  optedInRules?: ReadonlySet<string>,
+  ruleOptions?: RuleOptionsById,
+): Promise<EslintBatchResult[]> => {
+  const { Worker } = await import("node:worker_threads");
+  const cpuBudget = Math.min(Math.max(os.availableParallelism() - 1, 1), MAX_ESLINT_WORKERS);
+  const batches = shardFilesIntoBatches(files, cpuBudget);
+  const workerCount = resolveEslintWorkerCount(batches.length);
 
+  const results: EslintBatchResult[] = Array.from({ length: batches.length });
+  const workers = Array.from({ length: workerCount }, () => new Worker(workerPath));
+  let nextBatchIndex = 0;
+  let nextRequestId = 1;
+  let aborted = false;
+
+  const dispatchBatch = (
+    worker: import("node:worker_threads").Worker,
+    request: EslintWorkerRequest,
+  ): Promise<EslintBatchResult> =>
+    new Promise<EslintBatchResult>((resolve, reject) => {
+      let settled = false;
+
+      const cleanup = () => {
+        clearTimeout(timer);
+        worker.off("message", onMessage);
+        worker.off("error", onError);
+        worker.off("exit", onExit);
+      };
+
+      const onMessage = (response: EslintWorkerResponse) => {
+        if (response.id !== request.id || settled) return;
+        settled = true;
+        cleanup();
+        if (response.ok) resolve(response.result);
+        else reject(new Error(response.error));
+      };
+
+      const onError = (error: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      };
+
+      const onExit = (code: number) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error(`eslint-worker exited unexpectedly with code ${code}`));
+      };
+
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        void worker.terminate();
+        reject(new Error(`eslint-plugin-vue worker batch timed out after ${batchTimeoutMs}ms`));
+      }, batchTimeoutMs);
+
+      worker.on("message", onMessage);
+      worker.on("error", onError);
+      worker.on("exit", onExit);
+      worker.postMessage(request);
+    });
+
+  try {
+    const runWorkerLoop = async (worker: import("node:worker_threads").Worker): Promise<void> => {
+      while (!aborted && nextBatchIndex < batches.length) {
+        const batchIndex = nextBatchIndex++;
+        const request: EslintWorkerRequest = {
+          id: nextRequestId++,
+          rootDirectory,
+          files: batches[batchIndex],
+          framework,
+          templateRuleOverrides,
+          ...(optedInRules && optedInRules.size > 0 ? { optedInRules: [...optedInRules] } : {}),
+          ...(ruleOptions ? { ruleOptions } : {}),
+        };
+        results[batchIndex] = await dispatchBatch(worker, request);
+      }
+    };
+
+    await Promise.all(workers.map((worker) => runWorkerLoop(worker)));
+    return results;
+  } catch (error) {
+    aborted = true;
+    throw error;
+  } finally {
+    aborted = true;
+    await Promise.allSettled(workers.map((worker) => worker.terminate()));
+  }
+};
+
+/**
+ * Runs eslint-plugin-vue's template rules with a flat config built on our own bundled
+ * ESLint, plugin and parser. The scanned project's ESLint install and config are never executed
+ * (non-Security `vue/*` rule overrides and options are read statically via `readProjectLinterConfig`).
+ * Shards batches across worker threads when > 24 `.vue` files are analyzed from the built bundle;
+ * falls back cleanly to in-process execution otherwise.
+ * Throws when ESLint itself fails so the caller can report the analyzer as skipped.
+ */
 export const runEslintVue = async (
   rootDirectory: string,
   includePaths?: string[],
+  framework: Framework = "vite",
+  templateRuleOverrides?: TemplateRuleOverrides,
+  workerOptions?: EslintWorkerOptions,
+  /** Off-by-default own rules the project config turns on (flat names). */
+  optedInRules?: ReadonlySet<string>,
+  /** Configured options of own rules, by flat name. */
+  ruleOptions?: RuleOptionsById,
 ): Promise<Diagnostic[]> => {
-  const configPath = path.join(os.tmpdir(), `vue-doctor-eslintrc-${process.pid}.json`);
+  const files = includePaths
+    ? resolveFilesToLint(rootDirectory, includePaths)
+    : discoverVueFiles(rootDirectory);
 
-  try {
-    const config = buildEslintConfig();
-    fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
+  if (files.length === 0) return [];
 
-    const args = [
-      "npx",
-      "eslint",
-      "--no-eslintrc",
-      "--config", configPath,
-      "--format", "json",
-      "--ext", ".vue",
-      "--no-error-on-unmatched-pattern",
-    ];
+  const resolvedOverrides = templateRuleOverrides ?? readProjectLinterConfig(rootDirectory).templateRules;
+  const threshold = workerOptions?.workerThreshold ?? ESLINT_WORKER_FILE_THRESHOLD;
+  const candidateWorkerPath = workerOptions?.workerPath ?? resolveSiblingWorkerPath();
+  const allowWorkers =
+    workerOptions?.useWorkers !== false &&
+    files.length > threshold &&
+    candidateWorkerPath !== null &&
+    fs.existsSync(candidateWorkerPath) &&
+    (workerOptions?.useWorkers === true || process.env.NODE_ENV !== "test");
 
-    if (includePaths && includePaths.length > 0) {
-      args.push(...includePaths.filter((f) => f.endsWith(".vue")));
-    } else {
-      args.push(".");
-    }
+  const batchResults: EslintBatchResult[] = allowWorkers
+    ? await runBatchesInWorkers(
+        candidateWorkerPath,
+        rootDirectory,
+        files,
+        framework,
+        resolvedOverrides,
+        workerOptions?.batchTimeoutMs ?? DEFAULT_ESLINT_BATCH_TIMEOUT_MS,
+        optedInRules,
+        ruleOptions,
+      )
+    : [await lintVueBatch(rootDirectory, files, framework, resolvedOverrides, optedInRules, ruleOptions)];
 
-    const stdout = await new Promise<string>((resolve, reject) => {
-      const child = spawn(args[0], args.slice(1), {
-        cwd: rootDirectory,
-        shell: true,
-      });
+  let totalResults = 0;
+  let fatalResultsCount = 0;
+  let firstFatalMessage: string | undefined;
+  const diagnostics: Diagnostic[] = [];
 
-      const stdoutBuffers: Buffer[] = [];
-      const stderrBuffers: Buffer[] = [];
-
-      child.stdout.on("data", (buffer: Buffer) => stdoutBuffers.push(buffer));
-      child.stderr.on("data", (buffer: Buffer) => stderrBuffers.push(buffer));
-
-      child.on("error", (error) => reject(new Error(`eslint failed: ${error.message}`)));
-      child.on("close", () => {
-        const output = Buffer.concat(stdoutBuffers).toString("utf-8").trim();
-        resolve(output);
-      });
-    });
-
-    if (!stdout) return [];
-
-    let results: EslintResult[];
-    try {
-      results = JSON.parse(stdout) as EslintResult[];
-    } catch {
-      return [];
-    }
-
-    const diagnostics: Diagnostic[] = [];
-
-    for (const result of results) {
-      const relativePath = path.relative(rootDirectory, result.filePath);
-
-      for (const msg of result.messages) {
-        if (!msg.ruleId) continue;
-
-        diagnostics.push({
-          filePath: relativePath,
-          plugin: "eslint-plugin-vue",
-          rule: msg.ruleId,
-          severity: msg.severity === 2 ? "error" : "warning",
-          message: msg.message,
-          help: RULE_HELP_MAP[msg.ruleId] ?? "",
-          line: msg.line,
-          column: msg.column,
-          category: getCategoryForRule(msg.ruleId),
-        });
-      }
-    }
-
-    return diagnostics;
-  } finally {
-    if (fs.existsSync(configPath)) {
-      fs.unlinkSync(configPath);
-    }
+  for (const batch of batchResults) {
+    totalResults += batch.totalResults;
+    fatalResultsCount += batch.fatalResultsCount;
+    firstFatalMessage ??= batch.firstFatalMessage;
+    diagnostics.push(...batch.diagnostics);
   }
+
+  // Individual unparsable files are skipped below; failing on every file means the run is broken.
+  if (totalResults > 0 && fatalResultsCount === totalResults) {
+    throw new Error(`eslint-plugin-vue could not parse any file: ${firstFatalMessage ?? "unknown error"}`);
+  }
+
+  return diagnostics;
 };
